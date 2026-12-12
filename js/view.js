@@ -1,0 +1,226 @@
+// Invoice view: renders the printable pro forma invoice from saved data.
+
+import { esc, escLines, formatMoney, formatDate, formatQty, formatNumber, computeTotals, STATUSES, statusLabel } from "./utils.js";
+import { mount, icon, stampHTML, errorBlock, dataErrorMessage, setActiveNav, toast } from "./ui.js";
+import { getInvoice, setStatus } from "./invoices.js";
+import { loadSettings } from "./settings.js";
+
+/** Build the A4 document HTML. Pure: takes an invoice and settings, returns a string. */
+export function renderInvoiceDocument(inv, s) {
+  // Recompute from items so the document always adds up, even for old records.
+  const t = computeTotals({ items: inv.items || [], discount: inv.discount, taxRate: inv.taxRate });
+  const sym = s.currencySymbol || s.currencyCode || "";
+  const money = (n) => formatMoney(n, sym);
+  const c = inv.customer || {};
+  const v = inv.vehicle || {};
+  const b = s.bank || {};
+
+  const companyLines = [
+    ...(s.addressLines || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+    [s.city, s.country].filter(Boolean).join(", "),
+  ].filter(Boolean);
+  const contact = [
+    s.phone && `Tel ${s.phone}`,
+    s.email,
+    s.website,
+  ].filter(Boolean);
+  const regs = [
+    s.registrationNumber && `Business Reg. No. ${s.registrationNumber}`,
+    s.taxId && `Tax ID ${s.taxId}`,
+  ].filter(Boolean);
+
+  const vehicleRows = [
+    ["Make", v.make],
+    ["Model", v.model],
+    ["Year", v.year],
+    ["Variant / grade", v.variant],
+    ["Colour", v.colour],
+    ["Condition", v.condition ? (v.condition === "new" ? "New" : "Used") : ""],
+    ["Chassis / VIN", v.chassis],
+    ["Engine no.", v.engineNumber],
+    ["Engine capacity", v.engineCapacity ? `${formatQty(v.engineCapacity)} cc` : ""],
+    ["Fuel", v.fuelType],
+    ["Transmission", v.transmission],
+    ["Mileage", v.mileage !== "" && v.mileage != null ? `${formatQty(v.mileage)} km` : ""],
+    ["Registration no.", v.registrationNumber],
+  ].filter(([, val]) => val !== "" && val != null);
+
+  const customerLines = [
+    c.address,
+    c.city,
+  ].filter(Boolean);
+  const customerContact = [
+    c.phone && `Tel ${c.phone}`,
+    c.email,
+    c.idNumber && `NIC / ID ${c.idNumber}`,
+  ].filter(Boolean);
+
+  const bankRows = [
+    ["Bank", b.bankName],
+    ["Branch", b.branch],
+    ["Account name", b.accountName],
+    ["Account no.", b.accountNumber],
+    ["SWIFT", b.swift],
+  ].filter(([, val]) => val);
+
+  const validText = inv.validUntil ? formatDate(inv.validUntil) : "the date shown above";
+
+  return `
+<article class="inv" aria-label="Pro forma invoice ${esc(inv.invoiceNumber || "")}">
+  ${inv.status === "cancelled" ? `<div class="inv__void" aria-hidden="true">Cancelled</div>` : ""}
+  <header class="inv__head">
+    <div class="inv__seller">
+      ${s.logo ? `<img class="inv__logo" src="${esc(s.logo)}" alt="${esc(s.companyName || "Company")} logo">` : ""}
+      <p class="inv__company">${esc(s.companyName || "Your company name")}</p>
+      ${companyLines.map((l) => `<p>${esc(l)}</p>`).join("")}
+      ${contact.length ? `<p>${contact.map(esc).join("<span class=\"inv__sep\" aria-hidden=\"true\"> | </span>")}</p>` : ""}
+      ${regs.length ? `<p class="inv__regs">${regs.map(esc).join("<span class=\"inv__sep\" aria-hidden=\"true\"> | </span>")}</p>` : ""}
+    </div>
+    <h1 class="inv__title">Pro Forma<br>Invoice</h1>
+  </header>
+
+  <dl class="inv__bar">
+    <div><dt>Invoice no.</dt><dd class="num">${esc(inv.invoiceNumber || "Not issued yet")}</dd></div>
+    <div><dt>Issue date</dt><dd>${esc(formatDate(inv.issueDate))}</dd></div>
+    <div><dt>Valid until</dt><dd>${esc(formatDate(inv.validUntil))}</dd></div>
+    <div><dt>Currency</dt><dd>${esc(s.currencyCode || "")}</dd></div>
+  </dl>
+
+  <section class="inv__parties">
+    <div class="inv__billto">
+      <h2 class="inv__h">Bill to</h2>
+      <p class="inv__cust">${esc(c.name || "")}</p>
+      ${customerLines.map((l) => `<p>${escLines(l)}</p>`).join("")}
+      ${customerContact.map((l) => `<p>${esc(l)}</p>`).join("")}
+    </div>
+    <div class="inv__vehicle">
+      <h2 class="inv__h">Vehicle details</h2>
+      <dl class="inv__vgrid">
+        ${vehicleRows.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join("")}
+      </dl>
+    </div>
+  </section>
+
+  <table class="inv__items">
+    <thead>
+      <tr>
+        <th scope="col" class="col-desc">Description</th>
+        <th scope="col" class="col-qty">Qty</th>
+        <th scope="col" class="col-money">Unit price</th>
+        <th scope="col" class="col-money">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${t.items.map((it) => `
+      <tr>
+        <td class="col-desc">${escLines(it.description)}</td>
+        <td class="col-qty num">${esc(formatQty(it.quantity))}</td>
+        <td class="col-money num">${esc(formatNumber(it.unitPrice))}</td>
+        <td class="col-money num">${esc(formatNumber(it.amount))}</td>
+      </tr>`).join("")}
+    </tbody>
+  </table>
+
+  <section class="inv__bottom">
+    <div class="inv__notes">
+      ${inv.paymentTerms ? `<div class="inv__block"><h2 class="inv__h">Payment terms</h2><p>${escLines(inv.paymentTerms)}</p></div>` : ""}
+      ${bankRows.length ? `<div class="inv__block"><h2 class="inv__h">Bank details</h2><dl class="inv__bank">${bankRows.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join("")}</dl></div>` : ""}
+      ${inv.comments ? `<div class="inv__block"><h2 class="inv__h">Comments</h2><p>${escLines(inv.comments)}</p></div>` : ""}
+    </div>
+    <div class="inv__totals">
+      <dl>
+        <div><dt>Subtotal</dt><dd class="num">${esc(money(t.subtotal))}</dd></div>
+        ${t.discount > 0 ? `<div><dt>Discount</dt><dd class="num">${esc(money(-t.discount))}</dd></div>` : ""}
+        <div><dt>Tax${t.taxRate ? ` (${esc(formatQty(t.taxRate))}%)` : ""}</dt><dd class="num">${esc(money(t.tax))}</dd></div>
+        <div class="inv__total"><dt>Total</dt><dd class="num">${esc(money(t.total))}</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <footer class="inv__foot">
+    <p>This is a pro forma invoice and not a tax invoice. Prices valid until ${esc(validText)}.</p>
+    ${s.footerNote ? `<p>${escLines(s.footerNote)}</p>` : ""}
+  </footer>
+</article>`;
+}
+
+/** Toolbar plus the A4 sheet. Sample mode hides every action that needs Firestore. */
+export function viewPageHTML(inv, settings, { sample = false } = {}) {
+  const statusSelect = sample ? "" : `
+    <label class="field field--inline">
+      <span class="field__label">Status</span>
+      <select id="view-status" class="input">
+        ${STATUSES.map((s) => `<option value="${s}"${s === inv.status ? " selected" : ""}>${statusLabel(s)}</option>`).join("")}
+      </select>
+    </label>`;
+  return `
+<div class="view-bar">
+  <div class="view-bar__start">
+    ${sample ? `<span class="tag">Sample data, not saved</span>` : `<a class="btn btn--ghost" href="#/invoices">${icon("back")}All invoices</a>`}
+    ${sample ? "" : stampHTML(inv.status)}
+  </div>
+  <div class="view-bar__end">
+    ${statusSelect}
+    ${sample ? "" : `<a class="btn btn--ghost" href="#/invoices/new?from=${encodeURIComponent(inv.id)}">${icon("copy")}Duplicate</a>`}
+    ${sample ? "" : `<a class="btn btn--secondary" href="#/invoices/${encodeURIComponent(inv.id)}/edit">${icon("edit")}Edit</a>`}
+    <button type="button" class="btn btn--primary" id="print-btn">${icon("print")}Print / Save as PDF</button>
+  </div>
+</div>
+<div class="sheet-wrap">
+  <div class="sheet">${renderInvoiceDocument(inv, settings)}</div>
+</div>`;
+}
+
+async function printWhenReady() {
+  try { await document.fonts.ready; } catch { /* ignore */ }
+  const imgs = [...document.querySelectorAll(".inv img")];
+  await Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
+  window.print();
+}
+
+export function wirePrint() {
+  document.getElementById("print-btn")?.addEventListener("click", printWhenReady);
+}
+
+export async function showInvoiceView({ params, query }) {
+  setActiveNav("invoices");
+  mount(`<div class="view-bar"><span class="skeleton skeleton--btn"></span></div><div class="sheet-wrap"><div class="sheet sheet--loading"><span class="skeleton skeleton--block"></span></div></div>`, { title: "Invoice", busy: true });
+  let inv, settings;
+  try {
+    [inv, settings] = await Promise.all([getInvoice(params.id), loadSettings()]);
+  } catch (err) {
+    mount(errorBlock("Could not load this invoice.", dataErrorMessage(err)), { title: "Invoice" });
+    return;
+  }
+  if (!inv) {
+    mount(`${errorBlock("Invoice not found.", "It may have been deleted, or the link is wrong.")}<p><a class="btn btn--secondary" href="#/invoices">Back to invoices</a></p>`, { title: "Not found" });
+    return;
+  }
+  mount(viewPageHTML(inv, settings), { title: inv.invoiceNumber || "Invoice" });
+  wirePrint();
+
+  const sel = document.getElementById("view-status");
+  sel?.addEventListener("change", async () => {
+    const prev = inv.status;
+    sel.disabled = true;
+    try {
+      await setStatus(inv.id, sel.value);
+      inv.status = sel.value;
+      document.querySelector(".view-bar .stamp")?.replaceWith(Object.assign(document.createElement("span"), { innerHTML: stampHTML(inv.status) }).firstChild);
+      const sheet = document.querySelector(".sheet");
+      sheet.innerHTML = renderInvoiceDocument(inv, settings);
+      toast(`Marked as ${statusLabel(inv.status).toLowerCase()}.`);
+    } catch (err) {
+      sel.value = prev;
+      toast(dataErrorMessage(err), { tone: "error", timeout: 6000 });
+    } finally {
+      sel.disabled = false;
+    }
+  });
+
+  if (query.print === "1") {
+    history.replaceState(null, "", `#/invoices/${encodeURIComponent(inv.id)}`);
+    printWhenReady();
+  }
+}
+

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T12:00:00Z",
+  "title": "Design System: Pro Forma Invoices",
+  "extensions": {
+    "colorMeta": {
+      "form-teal": { "role": "primary", "displayName": "Form Teal", "canonical": "#1d5c55", "tonalRamp": ["#0f3a35", "#154a44", "#1d5c55", "#2f7d73", "#7fa39b", "#b9cdc7", "#e6f1ee"] },
+      "inspector-red": { "role": "tertiary", "displayName": "Inspector Red", "canonical": "#be2f1d" }
+    },
+    "typographyMeta": {
+      "cell-label": { "displayName": "Cell label", "purpose": "Label inside each form cell." },
+      "page-title": { "displayName": "Page title", "purpose": "One per screen." }
+    },
+    "shadows": [
+      { "name": "sheet-lift", "value": "0 1px 2px rgba(15,58,53,0.08), 0 16px 40px -16px rgba(15,58,53,0.25)", "purpose": "A4 preview sheet." },
+      { "name": "card-lift", "value": "0 1px 2px rgba(15,58,53,0.06), 0 12px 32px -12px rgba(15,58,53,0.18)", "purpose": "Login and setup cards." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "State transitions, 150 to 250ms." }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "960px" },
+      { "name": "mobile", "value": "760px" },
+      { "name": "narrow", "value": "520px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Status stamp",
+      "kind": "custom",
+      "description": "Status in small caps inside a hand-drawn ring; colour by status.",
+      "html": "<span class=\"stamp stamp--accepted\"><span class=\"stamp__ring\"></span><span class=\"stamp__text\">Accepted</span></span>",
+      "css": ".stamp{--stamp:#be2f1d;position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:5.75rem;padding:.3rem .75rem;color:var(--stamp);font:700 .6875rem/1 Archivo,sans-serif;letter-spacing:.08em;text-transform:uppercase}.stamp__ring{position:absolute;inset:0;border:2.25px solid var(--stamp);border-radius:46% 54% 52% 48%/52% 60% 40% 48%;transform:rotate(-3deg)}"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Only the seller's own account can read or write anything.
+// Replace OWNER_UID below with the User UID from
+// Firebase console > Authentication > Users (see README.md, step 4).
+// Keep the quotes around it.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null && request.auth.uid == "OWNER_UID";
+    }
+
+    match /settings/{docId} {
+      allow read, write: if isOwner();
+    }
+
+    match /counters/{docId} {
+      allow read, write: if isOwner();
+    }
+
+    match /invoices/{invoiceId} {
+      allow read, write: if isOwner();
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
