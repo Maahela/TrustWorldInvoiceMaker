@@ -5,7 +5,7 @@ import {
 } from "./utils.js";
 import { mount, icon, stampHTML, errorBlock, dataErrorMessage, setActiveNav, toast } from "./ui.js";
 import { getInvoice, saveInvoice } from "./invoices.js";
-import { loadSettings } from "./settings.js";
+import { loadSettings, isSettingsMissing } from "./settings.js";
 import { navigate, setLeaveCheck } from "./router.js";
 
 const FUELS = ["Petrol", "Diesel", "Hybrid", "Plug-in hybrid", "Electric", "Other"];
@@ -40,7 +40,7 @@ function datalist(id, options) {
   return `<datalist id="${id}">${options.map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>`;
 }
 
-function formHTML(d, { isNew, sym }) {
+function formHTML(d, { isNew, sym, settingsMissing = false }) {
   const c = d.customer;
   const v = d.vehicle;
   const thisYear = new Date().getFullYear();
@@ -54,6 +54,13 @@ function formHTML(d, { isNew, sym }) {
     </div>
     ${isNew ? `<p class="page-sub">The invoice number is issued when you first save.</p>` : ""}
   </div>
+
+  ${settingsMissing ? `
+  <div class="notice" id="settings-missing">
+    <p class="notice__title">Your business details are not set up yet</p>
+    <p>Without them this invoice prints with no company name, bank account or logo, and amounts use ${esc(sym || "the default currency")}. Fill in Settings once and every invoice picks them up.</p>
+    <a class="btn btn--secondary btn--small" href="#/settings">${icon("open")}Open Settings</a>
+  </div>` : ""}
 
   <div class="form-errors" id="form-errors" tabindex="-1" hidden></div>
 
@@ -298,7 +305,7 @@ export async function showForm({ params, query }) {
   let dirty = false;
   let saving = false;
 
-  const el = mount(formHTML(d, { isNew, sym }), {
+  const el = mount(formHTML(d, { isNew, sym, settingsMissing: isSettingsMissing() }), {
     title: isNew ? (query.from ? "Duplicate invoice" : "New invoice") : `Edit ${d.invoiceNumber}`,
   });
   if (isNew && query.from && source) toast(`Copied from ${source.invoiceNumber}. Saving creates a new invoice.`);

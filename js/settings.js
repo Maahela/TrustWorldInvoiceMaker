@@ -3,7 +3,7 @@
 import { getFirebase } from "./firebase.js";
 
 export const DEFAULT_SETTINGS = {
-  companyName: "TrustWorld",
+  companyName: "",
   addressLines: "",
   city: "",
   country: "",
@@ -23,6 +23,12 @@ export const DEFAULT_SETTINGS = {
 };
 
 let cache = null;
+// True when settings/business has never been saved (first run). Screens use it to prompt for Settings.
+let missing = false;
+
+export function isSettingsMissing() {
+  return missing;
+}
 
 /** Merge stored data over defaults so missing fields never break rendering. */
 export function withDefaults(data = {}) {
@@ -37,7 +43,8 @@ export async function loadSettings({ fresh = false } = {}) {
   if (cache && !fresh) return cache;
   const { db, fs } = await getFirebase();
   const snap = await fs.getDoc(fs.doc(db, "settings", "business"));
-  cache = withDefaults(snap.exists() ? snap.data() : {});
+  missing = !snap.exists();
+  cache = withDefaults(missing ? {} : snap.data());
   return cache;
 }
 
@@ -46,11 +53,13 @@ export async function saveSettings(data) {
   const clean = withDefaults(data);
   await fs.setDoc(fs.doc(db, "settings", "business"), { ...clean, updatedAt: fs.serverTimestamp() });
   cache = clean;
+  missing = false;
   return clean;
 }
 
 export function clearSettingsCache() {
   cache = null;
+  missing = false;
 }
 
 const MAX_WIDTH = 300;

@@ -70,8 +70,10 @@ Production mode starts with everything locked. The next step opens it to your ac
 3. Find `OWNER_UID` and replace it with the User UID you copied in step 4. Keep the quotes. It should look like:
 
    ```
-   return request.auth != null && request.auth.uid == "x7Gk2PqR9sTuVwXyZ0aBcDeFgH12";
+   return request.auth != null && request.auth.uid in ["x7Gk2PqR9sTuVwXyZ0aBcDeFgH12"];
    ```
+
+   For a second seller account, add its UID inside the brackets: `["UID_ONE", "UID_TWO"]`.
 
 4. Select everything in the file, copy it, and paste it into the Rules editor in the console, replacing what was there.
 5. Click **Publish**.
