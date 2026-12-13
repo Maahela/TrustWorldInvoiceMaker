@@ -200,8 +200,36 @@ async function printWhenReady() {
   window.print();
 }
 
-export function wirePrint() {
+/** Suggested PDF file name, e.g. "PF-2026-0001 Jane Perera". Browsers use the page title for it. */
+export function printFileName(inv) {
+  return [inv.invoiceNumber || "Pro forma invoice", inv.customer?.name]
+    .filter(Boolean)
+    .join(" ")
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+let printTitle = "";
+let savedTitle = "";
+let printHooked = false;
+
+/** Wire the print button. While printing (button or Ctrl+P) the title becomes fileName, then is restored. */
+export function wirePrint(fileName = "") {
   document.getElementById("print-btn")?.addEventListener("click", printWhenReady);
+  printTitle = fileName;
+  if (printHooked) return;
+  printHooked = true;
+  window.addEventListener("beforeprint", () => {
+    // Only on the invoice view screen; other screens keep their normal title.
+    if (!printTitle || !document.getElementById("print-btn")) return;
+    savedTitle = document.title;
+    document.title = printTitle;
+  });
+  window.addEventListener("afterprint", () => {
+    if (savedTitle) document.title = savedTitle;
+    savedTitle = "";
+  });
 }
 
 export async function showInvoiceView({ params, query }) {
@@ -219,7 +247,7 @@ export async function showInvoiceView({ params, query }) {
     return;
   }
   mount(viewPageHTML(inv, settings), { title: inv.invoiceNumber || "Invoice" });
-  wirePrint();
+  wirePrint(printFileName(inv));
   fitSheet();
 
   const sel = document.getElementById("view-status");
