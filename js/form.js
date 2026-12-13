@@ -183,15 +183,15 @@ function itemRowHTML(it, i, auto, sym) {
       ? "Filled from vehicle details"
       : `Edited by hand. <button type="button" class="linkbtn" id="relink">Use vehicle details again</button>`}</span>` : ""}
   </td>
-  <td class="it-qty">
+  <td class="it-qty" data-label="Qty">
     <label class="visually-hidden" for="it-q-${i}">Line ${i + 1} quantity</label>
     <input class="cell__input num" id="it-q-${i}" data-k="quantity" type="number" min="0" step="any" inputmode="decimal" value="${esc(it.quantity)}">
   </td>
-  <td class="it-price">
+  <td class="it-price" data-label="Unit price">
     <label class="visually-hidden" for="it-p-${i}">Line ${i + 1} unit price</label>
     <input class="cell__input num" id="it-p-${i}" data-k="unitPrice" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(it.unitPrice)}" placeholder="0.00">
   </td>
-  <td class="it-amt num" data-amt>${esc(formatMoney(amt, sym))}</td>
+  <td class="it-amt num" data-amt data-label="Amount">${esc(formatMoney(amt, sym))}</td>
   <td class="it-rm">
     <button type="button" class="icon-btn" data-remove="${i}" aria-label="Remove line ${i + 1}" title="Remove line">${icon("trash")}</button>
   </td>

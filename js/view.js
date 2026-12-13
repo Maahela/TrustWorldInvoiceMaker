@@ -36,7 +36,6 @@ export function renderInvoiceDocument(inv, s) {
     ["Variant / grade", v.variant],
     ["Colour", v.colour],
     ["Condition", v.condition ? (v.condition === "new" ? "New" : "Used") : ""],
-    ["Chassis / VIN", v.chassis],
     ["Engine no.", v.engineNumber],
     ["Engine capacity", v.engineCapacity ? `${formatQty(v.engineCapacity)} cc` : ""],
     ["Fuel", v.fuelType],
@@ -96,7 +95,8 @@ export function renderInvoiceDocument(inv, s) {
     <div class="inv__vehicle">
       <h2 class="inv__h">Vehicle details</h2>
       <dl class="inv__vgrid">
-        ${vehicleRows.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join("")}
+        ${v.chassis ? `<div class="inv__vwide"><dt>Chassis / VIN</dt><dd class="inv__chassis">${esc(v.chassis)}</dd></div>` : ""}
+        ${vehicleRows.map(([k, val], i) => `<div${vehicleRows.length % 2 && i === vehicleRows.length - 1 ? ' class="inv__vwide"' : ""}><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join("")}
       </dl>
     </div>
   </section>
@@ -171,6 +171,28 @@ export function viewPageHTML(inv, settings, { sample = false } = {}) {
 </div>`;
 }
 
+let fitHooked = false;
+
+/**
+ * On a narrow screen, scale the A4 preview down to the screen width so the whole page is visible
+ * without sideways scrolling. Print ignores this (see invoice.css), so paper is unchanged.
+ */
+export function fitSheet() {
+  const wrap = document.querySelector(".sheet-wrap");
+  const sheet = wrap?.querySelector(".sheet");
+  if (sheet) {
+    sheet.style.zoom = "";
+    const cs = getComputedStyle(wrap);
+    const room = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const scale = room / sheet.offsetWidth;
+    if (scale < 1) sheet.style.zoom = String(Math.floor(scale * 1000) / 1000);
+  }
+  if (!fitHooked) {
+    fitHooked = true;
+    window.addEventListener("resize", () => fitSheet());
+  }
+}
+
 async function printWhenReady() {
   try { await document.fonts.ready; } catch { /* ignore */ }
   const imgs = [...document.querySelectorAll(".inv img")];
@@ -198,24 +220,29 @@ export async function showInvoiceView({ params, query }) {
   }
   mount(viewPageHTML(inv, settings), { title: inv.invoiceNumber || "Invoice" });
   wirePrint();
+  fitSheet();
 
   const sel = document.getElementById("view-status");
   sel?.addEventListener("change", async () => {
     const prev = inv.status;
+    const next = sel.value;
     sel.disabled = true;
     try {
-      await setStatus(inv.id, sel.value);
-      inv.status = sel.value;
-      document.querySelector(".view-bar .stamp")?.replaceWith(Object.assign(document.createElement("span"), { innerHTML: stampHTML(inv.status) }).firstChild);
-      const sheet = document.querySelector(".sheet");
-      sheet.innerHTML = renderInvoiceDocument(inv, settings);
-      toast(`Marked as ${statusLabel(inv.status).toLowerCase()}.`);
+      await setStatus(inv.id, next);
     } catch (err) {
       sel.value = prev;
-      toast(dataErrorMessage(err), { tone: "error", timeout: 6000 });
-    } finally {
       sel.disabled = false;
+      toast(dataErrorMessage(err), { tone: "error", timeout: 6000 });
+      return;
     }
+    sel.disabled = false;
+    inv.status = next;
+    toast(`${inv.invoiceNumber || "Invoice"} marked as ${statusLabel(next).toLowerCase()}.`);
+    // The seller may have left this screen while the save was in flight: only redraw if it is still showing.
+    if (!sel.isConnected) return;
+    document.querySelector(".view-bar .stamp")?.replaceWith(Object.assign(document.createElement("span"), { innerHTML: stampHTML(next) }).firstChild);
+    const sheet = document.querySelector(".sheet");
+    if (sheet) sheet.innerHTML = renderInvoiceDocument(inv, settings);
   });
 
   if (query.print === "1") {

@@ -14,13 +14,14 @@ async function showSample() {
     mount(`<div class="notice"><p class="notice__title">Not available here</p><p>The sample preview only runs on a local computer.</p></div>`, { title: "Not available" });
     return;
   }
-  const [{ viewPageHTML, wirePrint }, { sampleInvoice, sampleSettings }] = await Promise.all([
+  const [{ viewPageHTML, wirePrint, fitSheet }, { sampleInvoice, sampleSettings }] = await Promise.all([
     import("./view.js"),
     import("./sample.js"),
   ]);
   showHeader(false);
   mount(viewPageHTML(sampleInvoice(), sampleSettings(), { sample: true }), { title: "Sample invoice" });
   wirePrint();
+  fitSheet();
 }
 
 function showNotConfigured() {

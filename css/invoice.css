@@ -114,6 +114,9 @@
 }
 .inv__vgrid dt { font-size: 6.5pt; }
 .inv__vgrid dd { font-weight: 600; overflow-wrap: anywhere; hyphens: none; }
+/* The chassis gets a full row so a 17 character VIN never breaks across lines; a lone last item fills its row. */
+.inv__vgrid > .inv__vwide { grid-column: 1 / -1; }
+.inv__chassis { letter-spacing: 0.02em; }
 
 /* Line items */
 .inv__items { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
@@ -216,7 +219,7 @@
   .app-header, .view-bar, .toast-region, .skip-link, .form-actions { display: none !important; }
   .page { max-width: none; padding: 0; margin: 0; }
   .sheet-wrap { display: block; padding: 0; margin: 0; background: none; border: 0; overflow: visible; }
-  .sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; }
+  .sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; zoom: 1 !important; }
   .inv { min-height: calc(297mm - 24mm - 1px); }
   .inv__items thead { display: table-header-group; }
 }
