@@ -1,7 +1,7 @@
 // Invoice form: create, edit and duplicate. Live totals, auto first line, validation.
 
 import {
-  esc, formatMoney, computeTotals, todayISO, addDaysISO, vehicleDescription, STATUSES, statusLabel, round2,
+  esc, moneyFormat, computeTotals, todayISO, addDaysISO, vehicleDescription, STATUSES, statusLabel,
 } from "./utils.js";
 import { mount, icon, stampHTML, errorBlock, dataErrorMessage, setActiveNav, toast } from "./ui.js";
 import { getInvoice, saveInvoice } from "./invoices.js";
@@ -40,7 +40,8 @@ function datalist(id, options) {
   return `<datalist id="${id}">${options.map((o) => `<option value="${esc(o)}"></option>`).join("")}</datalist>`;
 }
 
-function formHTML(d, { isNew, sym, settingsMissing = false }) {
+function formHTML(d, { isNew, fmt, settingsMissing = false }) {
+  const sym = fmt.symbol;
   const c = d.customer;
   const v = d.vehicle;
   const thisYear = new Date().getFullYear();
@@ -155,7 +156,7 @@ function formHTML(d, { isNew, sym, settingsMissing = false }) {
     <fieldset class="sheet-section">
       <legend class="sheet-section__title">Totals</legend>
       <div class="grid grid--2">
-        ${field({ name: "discount", label: `Discount (${sym})`, type: "number", value: d.discount || "", attrs: 'min="0" step="0.01" inputmode="decimal"', num: true })}
+        ${field({ name: "discount", label: `Discount (${sym})`, type: "number", value: d.discount || "", attrs: `min="0" step="${fmt.step}" inputmode="${fmt.inputmode}" placeholder="${fmt.placeholder}"`, num: true })}
         ${field({ name: "taxRate", label: "Tax rate (%)", type: "number", value: d.taxRate ?? "", attrs: 'min="0" max="100" step="0.01" inputmode="decimal"', num: true })}
       </div>
       <dl class="totals" id="totals" aria-live="polite"></dl>
@@ -172,8 +173,8 @@ function formHTML(d, { isNew, sym, settingsMissing = false }) {
 </form>`;
 }
 
-function itemRowHTML(it, i, auto, sym) {
-  const amt = round2((parseFloat(it.quantity) || 0) * round2(it.unitPrice));
+function itemRowHTML(it, i, auto, fmt) {
+  const amt = fmt.round((parseFloat(it.quantity) || 0) * fmt.round(it.unitPrice));
   return `
 <tr data-i="${i}">
   <td class="it-desc">
@@ -189,9 +190,9 @@ function itemRowHTML(it, i, auto, sym) {
   </td>
   <td class="it-price" data-label="Unit price">
     <label class="visually-hidden" for="it-p-${i}">Line ${i + 1} unit price</label>
-    <input class="cell__input num" id="it-p-${i}" data-k="unitPrice" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(it.unitPrice)}" placeholder="0.00">
+    <input class="cell__input num" id="it-p-${i}" data-k="unitPrice" type="number" min="0" step="${fmt.step}" inputmode="${fmt.inputmode}" value="${esc(it.unitPrice)}" placeholder="${fmt.placeholder}">
   </td>
-  <td class="it-amt num" data-amt data-label="Amount">${esc(formatMoney(amt, sym))}</td>
+  <td class="it-amt num" data-amt data-label="Amount">${esc(fmt.money(amt))}</td>
   <td class="it-rm">
     <button type="button" class="icon-btn" data-remove="${i}" aria-label="Remove line ${i + 1}" title="Remove line">${icon("trash")}</button>
   </td>
@@ -210,7 +211,7 @@ function readFields(form) {
   return out;
 }
 
-function validate(data) {
+function validate(data, fmt) {
   const errors = [];
   const req = [
     ["customer.name", data.customer.name, "Customer name is required."],
@@ -226,7 +227,7 @@ function validate(data) {
   const maxYear = new Date().getFullYear() + 1;
   if (data.vehicle.year && (!y || y < 1950 || y > maxYear)) errors.push({ name: "vehicle.year", msg: `Year must be between 1950 and ${maxYear}.` });
   if (data.issueDate && data.validUntil && data.validUntil < data.issueDate) errors.push({ name: "validUntil", msg: "Valid until cannot be before the issue date." });
-  const priced = data.items.filter((it) => String(it.description).trim() && round2(it.unitPrice) > 0 && parseFloat(it.quantity) > 0);
+  const priced = data.items.filter((it) => String(it.description).trim() && fmt.round(it.unitPrice) > 0 && parseFloat(it.quantity) > 0);
   if (priced.length === 0) errors.push({ name: "items", msg: "Add at least one line item with a description, quantity and price." });
   if (parseFloat(data.discount) < 0) errors.push({ name: "discount", msg: "Discount cannot be negative." });
   const tr = parseFloat(data.taxRate);
@@ -253,7 +254,7 @@ export async function showForm({ params, query }) {
     return;
   }
 
-  const sym = settings.currencySymbol || settings.currencyCode || "";
+  const fmt = moneyFormat(settings);
   const issue = todayISO();
   const fresh = {
     invoiceNumber: "",
@@ -305,7 +306,7 @@ export async function showForm({ params, query }) {
   let dirty = false;
   let saving = false;
 
-  const el = mount(formHTML(d, { isNew, sym, settingsMissing: isSettingsMissing() }), {
+  const el = mount(formHTML(d, { isNew, fmt, settingsMissing: isSettingsMissing() }), {
     title: isNew ? (query.from ? "Duplicate invoice" : "New invoice") : `Edit ${d.invoiceNumber}`,
   });
   if (isNew && query.from && source) toast(`Copied from ${source.invoiceNumber}. Saving creates a new invoice.`);
@@ -335,7 +336,7 @@ export async function showForm({ params, query }) {
   }
 
   function renderItems() {
-    body.innerHTML = items.map((it, i) => itemRowHTML(it, i, firstAuto, sym)).join("");
+    body.innerHTML = items.map((it, i) => itemRowHTML(it, i, firstAuto, fmt)).join("");
     body.querySelectorAll("textarea").forEach(fit);
     // A single line cannot be removed: keep at least one row to type into.
     const rm = body.querySelectorAll("[data-remove]");
@@ -344,17 +345,17 @@ export async function showForm({ params, query }) {
 
   function renderTotals() {
     const f = readFields(form);
-    const t = computeTotals({ items, discount: f.discount, taxRate: f.taxRate });
+    const t = computeTotals({ items, discount: f.discount, taxRate: f.taxRate, digits: fmt.digits });
     body.querySelectorAll("tr").forEach((tr, i) => {
       const cell = tr.querySelector("[data-amt]");
-      if (cell && t.items[i]) cell.textContent = formatMoney(t.items[i].amount, sym);
+      if (cell && t.items[i]) cell.textContent = fmt.money(t.items[i].amount);
     });
     totalsEl.innerHTML = `
-      <div><dt>Subtotal</dt><dd class="num">${esc(formatMoney(t.subtotal, sym))}</dd></div>
-      <div><dt>Discount</dt><dd class="num">${esc(formatMoney(t.discount ? -t.discount : 0, sym))}</dd></div>
-      <div><dt>Tax${t.taxRate ? ` (${t.taxRate}%)` : ""}</dt><dd class="num">${esc(formatMoney(t.tax, sym))}</dd></div>
-      <div class="totals__grand"><dt>Total</dt><dd class="num">${esc(formatMoney(t.total, sym))}</dd></div>`;
-    stickyTotal.innerHTML = `Total <strong class="num">${esc(formatMoney(t.total, sym))}</strong>`;
+      <div><dt>Subtotal</dt><dd class="num">${esc(fmt.money(t.subtotal))}</dd></div>
+      <div><dt>Discount</dt><dd class="num">${esc(fmt.money(t.discount ? -t.discount : 0))}</dd></div>
+      <div><dt>Tax${t.taxRate ? ` (${t.taxRate}%)` : ""}</dt><dd class="num">${esc(fmt.money(t.tax))}</dd></div>
+      <div class="totals__grand"><dt>Total</dt><dd class="num">${esc(fmt.money(t.total))}</dd></div>`;
+    stickyTotal.innerHTML = `Total <strong class="num">${esc(fmt.money(t.total))}</strong>`;
   }
 
   function clearError(name) {
@@ -435,7 +436,7 @@ export async function showForm({ params, query }) {
     }
     renderTotals();
     // After a failed save, keep the error list in step with what the user fixes.
-    if (!form.querySelector("#form-errors").hidden) showErrors(validate(currentData()), { focus: false });
+    if (!form.querySelector("#form-errors").hidden) showErrors(validate(currentData(), fmt), { focus: false });
   });
 
   form.querySelector("[name='vehicle.chassis']").addEventListener("blur", (e) => {
@@ -487,10 +488,10 @@ export async function showForm({ params, query }) {
       ...f,
       invoiceNumber: d.invoiceNumber,
       status: mode === "draft" ? "draft" : f.status,
-      items: items.filter((it) => String(it.description).trim() || round2(it.unitPrice) > 0),
+      items: items.filter((it) => String(it.description).trim() || fmt.round(it.unitPrice) > 0),
       firstItemAuto: firstAuto,
     };
-    const errors = validate({ ...data, items });
+    const errors = validate({ ...data, items }, fmt);
     if (errors.length) {
       showErrors(errors);
       return;
@@ -501,7 +502,7 @@ export async function showForm({ params, query }) {
     buttons.forEach((b) => (b.disabled = true));
     e.submitter?.classList.add("is-loading");
     try {
-      const res = await saveInvoice(isNew ? null : params.id, data);
+      const res = await saveInvoice(isNew ? null : params.id, data, { digits: fmt.digits });
       dirty = false;
       toast(`${res.invoiceNumber} saved${mode === "draft" ? " as draft" : ""}.`);
       if (mode === "draft") navigate(`#/invoices/${encodeURIComponent(res.id)}/edit`, { replace: true });

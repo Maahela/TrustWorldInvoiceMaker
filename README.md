@@ -141,7 +141,7 @@ Now open your GitHub Pages address and sign in.
 
 ## 11. First use
 
-1. Open **Settings** first. Fill in your company details, bank details, currency (code and symbol, for example `USD` and `$`, or `LKR` and `Rs`), default tax rate, how many days a quote stays valid, default payment terms and a footer note. Upload your logo (it is shrunk to 300px wide automatically). Click **Save settings**.
+1. Open **Settings** first. Fill in your company details (fax is optional), bank details, currency (code and symbol, for example `USD` and `$`, or `LKR` and `Rs`), default tax rate, how many days a quote stays valid, default payment terms and a footer note. Upload your logo (it is shrunk to 300px wide automatically). Click **Save settings**.
 2. Go to **Invoices > New invoice**. Fill in the customer and vehicle. The first line item writes itself from the vehicle (for example "Toyota Aqua 2018 G, Chassis NHP10-1234567"); type its price. Add lines for registration, insurance or accessories.
 3. **Save as draft** keeps working on it. **Save and view** opens the printable invoice.
 4. On the invoice, click **Print / Save as PDF**. In the print window choose **A4**, and pick **Save as PDF** as the printer to get a file. Keep "Background graphics" on so the coloured bars print.
@@ -193,4 +193,4 @@ PRODUCT.md, DESIGN.md Notes on the product and its visual design
 - `counters/invoices`: `{ year, seq }`, the last number issued. Updated in a transaction so two saves never get the same number.
 - `invoices/{id}`: number, dates, status, customer, vehicle, line items, discount, tax rate, subtotal, tax, total, terms, comments, created and updated times.
 
-Money is calculated in whole cents and rounded to 2 decimals: each line is quantity times unit price, the discount comes off the subtotal (never below zero), and tax is charged on the amount after discount.
+Money is calculated in whole minor units (cents, or whole yen for JPY) and rounded to the currency's own decimal places, taken from the currency code in Settings: JPY shows no decimals, USD, LKR and SGD show 2. Each line is quantity times unit price, the discount comes off the subtotal (never below zero), and tax is charged on the amount after discount.

@@ -10,6 +10,7 @@ export function sampleSettings() {
     city: "Colombo",
     country: "Sri Lanka",
     phone: "+94 11 000 0000",
+    fax: "+94 11 000 0001",
     email: "sales@example.com",
     website: "www.example.com",
     registrationNumber: "PV 00000",

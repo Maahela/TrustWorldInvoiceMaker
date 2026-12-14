@@ -63,10 +63,11 @@ export async function showSettings() {
         ${cell({ name: "city", label: "City", value: s.city })}
         ${cell({ name: "country", label: "Country", value: s.country })}
         ${cell({ name: "phone", label: "Phone", type: "tel", value: s.phone })}
+        ${cell({ name: "fax", label: "Fax", type: "tel", value: s.fax, hint: "Optional" })}
         ${cell({ name: "email", label: "Email", type: "email", value: s.email })}
         ${cell({ name: "website", label: "Website", value: s.website })}
         ${cell({ name: "registrationNumber", label: "Business registration no.", value: s.registrationNumber })}
-        ${cell({ name: "taxId", label: "Tax ID", value: s.taxId, wide: true, hint: "Optional" })}
+        ${cell({ name: "taxId", label: "Tax ID", value: s.taxId, hint: "Optional" })}
       </div>
     </div>
   </fieldset>

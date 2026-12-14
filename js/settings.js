@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = {
   city: "",
   country: "",
   phone: "",
+  fax: "",
   email: "",
   website: "",
   registrationNumber: "",

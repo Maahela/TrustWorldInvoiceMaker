@@ -1,6 +1,6 @@
 // Invoices list: newest first, search, status filter, row actions.
 
-import { esc, formatMoney, formatDate, STATUSES, statusLabel } from "./utils.js";
+import { esc, moneyFormat, formatDate, STATUSES, statusLabel } from "./utils.js";
 import { mount, icon, stampHTML, errorBlock, dataErrorMessage, setActiveNav, toast } from "./ui.js";
 import { listInvoices, setStatus } from "./invoices.js";
 import { loadSettings } from "./settings.js";
@@ -17,7 +17,7 @@ function matches(inv, q) {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 
-function rowHTML(inv, sym) {
+function rowHTML(inv, fmt) {
   const id = encodeURIComponent(inv.id);
   return `
 <tr data-id="${esc(inv.id)}">
@@ -29,7 +29,7 @@ function rowHTML(inv, sym) {
     <span class="veh-name">${esc(vehicleName(inv.vehicle))}</span>
     ${inv.vehicle?.chassis ? `<span class="veh-chassis num">${esc(inv.vehicle.chassis)}</span>` : ""}
   </td>
-  <td class="col-total num" data-label="Total">${esc(formatMoney(inv.total || 0, sym))}</td>
+  <td class="col-total num" data-label="Total">${esc(fmt.money(inv.total || 0))}</td>
   <td class="col-actions" data-label="Actions">
     <div class="row-actions">
       <a class="btn btn--small btn--ghost" href="#/invoices/${id}/edit">${icon("edit")}Edit</a>
@@ -60,7 +60,7 @@ export async function showList() {
     mount(`<div class="page-head"><h1 class="page-title">Invoices</h1></div>${errorBlock("Could not load invoices.", dataErrorMessage(err))}`, { title: "Invoices" });
     return;
   }
-  const sym = settings.currencySymbol || settings.currencyCode || "";
+  const fmt = moneyFormat(settings);
 
   const el = mount(`
 <div class="page-head">
@@ -111,7 +111,7 @@ export async function showList() {
 
   function render() {
     const rows = invoices.filter((i) => (state.status === "all" || i.status === state.status) && matches(i, state.q));
-    body.innerHTML = rows.map((i) => rowHTML(i, sym)).join("");
+    body.innerHTML = rows.map((i) => rowHTML(i, fmt)).join("");
     table.hidden = rows.length === 0;
     if (invoices.length === 0) {
       empty.innerHTML = `

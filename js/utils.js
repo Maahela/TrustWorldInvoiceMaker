@@ -2,11 +2,27 @@
 
 // ---------- Money ----------
 
-/** Convert any input to integer cents. Invalid or empty input becomes 0. */
-export function toCents(value) {
+/** Decimal places a currency uses (JPY 0, USD 2), from Intl. Unknown or blank codes fall back to 2. */
+export function currencyDigits(code) {
+  const c = String(code ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(c)) return 2;
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: c }).resolvedOptions().maximumFractionDigits;
+  } catch {
+    return 2;
+  }
+}
+
+/** Convert any input to integer minor units (cents for 2 digits, yen for 0). Invalid or empty input becomes 0. */
+export function toMinor(value, digits = 2) {
   const n = typeof value === "number" ? value : parseFloat(String(value ?? "").replace(/,/g, ""));
   if (!Number.isFinite(n)) return 0;
-  return roundHalf(n * 100);
+  return roundHalf(n * 10 ** digits);
+}
+
+/** Convert any input to integer cents. Invalid or empty input becomes 0. */
+export function toCents(value) {
+  return toMinor(value, 2);
 }
 
 /** Round to an integer, half away from zero, after removing float noise (1.005 * 100 = 100.49999... becomes 100.5). */
@@ -16,9 +32,14 @@ export function roundHalf(x) {
   return x < 0 ? -r : r;
 }
 
+/** Round a number to the given decimals (default 2), half away from zero. */
+export function roundMoney(value, digits = 2) {
+  return toMinor(value, digits) / 10 ** digits;
+}
+
 /** Round a number to 2 decimals, half away from zero. */
 export function round2(value) {
-  return toCents(value) / 100;
+  return roundMoney(value, 2);
 }
 
 /** Parse a quantity. Empty or invalid becomes 0; up to 3 decimals kept. */
@@ -30,51 +51,95 @@ export function toQty(value) {
 
 /**
  * Compute every money figure on an invoice.
- * Rules: each line amount = qty x unit price, rounded to 2 decimals.
+ * Rules: each line amount = qty x unit price, rounded to the currency's decimals (digits).
  * Subtotal = sum of line amounts. Discount is capped between 0 and the subtotal.
- * Tax = (subtotal minus discount) x rate %, rounded to 2 decimals. Total = taxable + tax.
- * All sums use integer cents so floating point never leaks into the result.
+ * Tax = (subtotal minus discount) x rate %, rounded to the currency's decimals. Total = taxable + tax.
+ * All sums use integer minor units so floating point never leaks into the result.
  */
-export function computeTotals({ items = [], discount = 0, taxRate = 0 } = {}) {
+export function computeTotals({ items = [], discount = 0, taxRate = 0, digits = 2 } = {}) {
+  const scale = 10 ** digits;
   const lines = items.map((it) => {
     const quantity = toQty(it.quantity);
-    const unitPrice = round2(it.unitPrice);
-    const amountCents = roundHalf(quantity * toCents(unitPrice));
-    return { ...it, quantity, unitPrice, amount: amountCents / 100, _cents: amountCents };
+    const unitPrice = roundMoney(it.unitPrice, digits);
+    const amountMinor = roundHalf(quantity * toMinor(unitPrice, digits));
+    return { ...it, quantity, unitPrice, amount: amountMinor / scale, _minor: amountMinor };
   });
-  const subtotalCents = lines.reduce((sum, l) => sum + l._cents, 0);
-  const discountCents = Math.min(Math.max(toCents(discount), 0), Math.max(subtotalCents, 0));
-  const taxableCents = subtotalCents - discountCents;
+  const subtotalMinor = lines.reduce((sum, l) => sum + l._minor, 0);
+  const discountMinor = Math.min(Math.max(toMinor(discount, digits), 0), Math.max(subtotalMinor, 0));
+  const taxableMinor = subtotalMinor - discountMinor;
   const rate = Number.isFinite(parseFloat(taxRate)) ? Math.max(parseFloat(taxRate), 0) : 0;
-  const taxCents = roundHalf(taxableCents * rate / 100);
-  const totalCents = taxableCents + taxCents;
+  const taxMinor = roundHalf(taxableMinor * rate / 100);
+  const totalMinor = taxableMinor + taxMinor;
   return {
-    items: lines.map(({ _cents, ...rest }) => rest),
-    subtotal: subtotalCents / 100,
-    discount: discountCents / 100,
-    taxable: taxableCents / 100,
+    items: lines.map(({ _minor, ...rest }) => rest),
+    subtotal: subtotalMinor / scale,
+    discount: discountMinor / scale,
+    taxable: taxableMinor / scale,
     taxRate: rate,
-    tax: taxCents / 100,
-    total: totalCents / 100,
+    tax: taxMinor / scale,
+    total: totalMinor / scale,
   };
 }
 
-const numberFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatters = new Map();
 
-/** Format a number with thousands separators and 2 decimals, prefixed by the currency symbol. */
-export function formatMoney(value, symbol = "") {
-  const n = round2(value);
-  const body = numberFormat.format(Math.abs(n));
-  const sign = n < 0 ? "-" : "";
-  const sym = (symbol || "").trim();
-  if (!sym) return sign + body;
-  // Single character symbols sit tight ($1,000.00); word symbols get a space (Rs 1,000.00).
-  return sign + (sym.length === 1 ? sym + body : sym + " " + body);
+/** Intl formatter for a currency code: grouping plus exactly that currency's decimals. Unknown codes use 2. */
+function numberFormatFor(code) {
+  if (!formatters.has(code)) {
+    let f;
+    try {
+      f = new Intl.NumberFormat("en-US", { style: "currency", currency: code, currencyDisplay: "code" });
+    } catch {
+      f = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    formatters.set(code, f);
+  }
+  return formatters.get(code);
 }
 
-/** Plain number with separators, no symbol. */
-export function formatNumber(value) {
-  return numberFormat.format(round2(value));
+/** The digits of a formatted amount: no currency mark, no sign. */
+function bodyOf(fmt, n) {
+  return fmt.formatToParts(Math.abs(n))
+    .filter((p) => p.type !== "currency" && p.type !== "literal")
+    .map((p) => p.value)
+    .join("");
+}
+
+/**
+ * The one money formatter for list, form, view and print, built from settings.
+ * Decimals follow the currency code (JPY 0, USD 2); the mark is the seller's symbol, or the code.
+ */
+export function moneyFormat(settings = {}) {
+  const code = String(settings.currencyCode ?? "").trim().toUpperCase();
+  const symbol = String(settings.currencySymbol || code || "").trim();
+  const digits = currencyDigits(code);
+  const fmt = numberFormatFor(code);
+  const round = (v) => roundMoney(v, digits);
+  /** Plain figure with separators, no symbol: 1,250,000 or 1,250.50. */
+  const number = (v) => {
+    const n = round(v);
+    return (n < 0 ? "-" : "") + bodyOf(fmt, n);
+  };
+  /** Figure with the symbol. Single character symbols sit tight (¥1,250,000); word symbols get a space (Rs 1,000.00). */
+  const money = (v) => {
+    const n = round(v);
+    const sign = n < 0 ? "-" : "";
+    const body = bodyOf(fmt, n);
+    if (!symbol) return sign + body;
+    return sign + (symbol.length === 1 ? symbol + body : symbol + " " + body);
+  };
+  return {
+    code,
+    symbol,
+    digits,
+    round,
+    number,
+    money,
+    /** Attributes for a money input: whole numbers only for 0 decimal currencies. */
+    step: digits === 0 ? "1" : (1 / 10 ** digits).toFixed(digits),
+    inputmode: digits === 0 ? "numeric" : "decimal",
+    placeholder: (0).toFixed(digits),
+  };
 }
 
 /** Quantity without trailing zeros. */

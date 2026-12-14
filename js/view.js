@@ -1,6 +1,6 @@
 // Invoice view: renders the printable pro forma invoice from saved data.
 
-import { esc, escLines, formatMoney, formatDate, formatQty, formatNumber, computeTotals, STATUSES, statusLabel } from "./utils.js";
+import { esc, escLines, moneyFormat, formatDate, formatQty, computeTotals, STATUSES, statusLabel } from "./utils.js";
 import { mount, icon, stampHTML, errorBlock, dataErrorMessage, setActiveNav, toast } from "./ui.js";
 import { getInvoice, setStatus } from "./invoices.js";
 import { loadSettings } from "./settings.js";
@@ -8,9 +8,9 @@ import { loadSettings } from "./settings.js";
 /** Build the A4 document HTML. Pure: takes an invoice and settings, returns a string. */
 export function renderInvoiceDocument(inv, s) {
   // Recompute from items so the document always adds up, even for old records.
-  const t = computeTotals({ items: inv.items || [], discount: inv.discount, taxRate: inv.taxRate });
-  const sym = s.currencySymbol || s.currencyCode || "";
-  const money = (n) => formatMoney(n, sym);
+  const fmt = moneyFormat(s);
+  const money = fmt.money;
+  const t = computeTotals({ items: inv.items || [], discount: inv.discount, taxRate: inv.taxRate, digits: fmt.digits });
   const c = inv.customer || {};
   const v = inv.vehicle || {};
   const b = s.bank || {};
@@ -19,11 +19,11 @@ export function renderInvoiceDocument(inv, s) {
     ...(s.addressLines || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
     [s.city, s.country].filter(Boolean).join(", "),
   ].filter(Boolean);
-  const contact = [
-    s.phone && `Tel ${s.phone}`,
-    s.email,
-    s.website,
-  ].filter(Boolean);
+  // Phone and fax share one line, email and website the next; empty values drop out.
+  const contactLines = [
+    [s.phone && `Tel: ${s.phone}`, s.fax && `Fax: ${s.fax}`],
+    [s.email, s.website],
+  ].map((l) => l.filter(Boolean)).filter((l) => l.length);
   const regs = [
     s.registrationNumber && `Business Reg. No. ${s.registrationNumber}`,
     s.taxId && `Tax ID ${s.taxId}`,
@@ -72,7 +72,7 @@ export function renderInvoiceDocument(inv, s) {
       ${s.logo ? `<img class="inv__logo" src="${esc(s.logo)}" alt="${esc(s.companyName || "Company")} logo">` : ""}
       <p class="inv__company">${esc(s.companyName || "Your company name")}</p>
       ${companyLines.map((l) => `<p>${esc(l)}</p>`).join("")}
-      ${contact.length ? `<p>${contact.map(esc).join("<span class=\"inv__sep\" aria-hidden=\"true\"> | </span>")}</p>` : ""}
+      ${contactLines.map((l) => `<p>${l.map(esc).join("<span class=\"inv__sep\" aria-hidden=\"true\"> | </span>")}</p>`).join("")}
       ${regs.length ? `<p class="inv__regs">${regs.map(esc).join("<span class=\"inv__sep\" aria-hidden=\"true\"> | </span>")}</p>` : ""}
     </div>
     <h1 class="inv__title">Pro Forma<br>Invoice</h1>
@@ -115,8 +115,8 @@ export function renderInvoiceDocument(inv, s) {
       <tr>
         <td class="col-desc">${escLines(it.description)}</td>
         <td class="col-qty num">${esc(formatQty(it.quantity))}</td>
-        <td class="col-money num">${esc(formatNumber(it.unitPrice))}</td>
-        <td class="col-money num">${esc(formatNumber(it.amount))}</td>
+        <td class="col-money num">${esc(fmt.number(it.unitPrice))}</td>
+        <td class="col-money num">${esc(fmt.number(it.amount))}</td>
       </tr>`).join("")}
     </tbody>
   </table>

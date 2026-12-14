@@ -20,9 +20,9 @@ export async function nextInvoiceNumber(issueDate) {
   });
 }
 
-/** Normalise form data into the stored shape, with totals recomputed. */
-export function buildInvoiceRecord(data) {
-  const t = computeTotals({ items: data.items, discount: data.discount, taxRate: data.taxRate });
+/** Normalise form data into the stored shape, with totals recomputed to the currency's decimals. */
+export function buildInvoiceRecord(data, { digits = 2 } = {}) {
+  const t = computeTotals({ items: data.items, discount: data.discount, taxRate: data.taxRate, digits });
   return {
     invoiceNumber: data.invoiceNumber || "",
     issueDate: data.issueDate || "",
@@ -84,15 +84,15 @@ export async function getInvoice(id) {
 }
 
 /** Create or update. New invoices get a number from the counter. Returns the saved id and number. */
-export async function saveInvoice(id, data) {
+export async function saveInvoice(id, data, { digits = 2 } = {}) {
   const { db, fs } = await getFirebase();
   if (id) {
-    const record = buildInvoiceRecord(data);
+    const record = buildInvoiceRecord(data, { digits });
     await fs.updateDoc(fs.doc(db, "invoices", id), { ...record, updatedAt: fs.serverTimestamp() });
     return { id, invoiceNumber: record.invoiceNumber };
   }
   const invoiceNumber = await nextInvoiceNumber(data.issueDate);
-  const record = buildInvoiceRecord({ ...data, invoiceNumber });
+  const record = buildInvoiceRecord({ ...data, invoiceNumber }, { digits });
   const ref = await fs.addDoc(fs.collection(db, "invoices"), {
     ...record,
     createdAt: fs.serverTimestamp(),
